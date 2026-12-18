@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Painel · Kick-off Biocore</title>
+<style>
+  :root { --bg:#0c0a0b; --soft:#130f10; --card:#171213; --line:#2e1e20; --text:#f3eded; --muted:#a89d9e;
+          --accent:#e31e24; --deep:#b3121a; --atext:#ff6a6f; --ok:#4cc38a; --warn:#e6aa28; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.45; }
+  header.top { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; justify-content:space-between; padding:.9rem 1.25rem; border-bottom:1px solid var(--line); position:sticky; top:0; background:rgba(12,10,11,.92); backdrop-filter:blur(8px); z-index:5; }
+  h1 { font-size:1.15rem; margin:0; } h1 span { color:var(--accent); }
+  .top__right { display:flex; align-items:center; gap:.75rem; color:var(--muted); font-size:.85rem; }
+  main { max-width:1200px; margin:0 auto; padding:1.25rem; display:grid; gap:1rem; }
+  button, .btn { font:inherit; font-weight:700; font-size:.9rem; padding:.55rem .95rem; border-radius:9px; border:0; background:var(--deep); color:#fff; cursor:pointer; text-decoration:none; display:inline-block; }
+  button:hover, .btn:hover { background:var(--accent); }
+  button:disabled { opacity:.6; cursor:wait; }
+  .ghost { background:transparent; color:var(--atext); border:1px solid var(--deep); }
+  .ghost:hover { background:rgba(179,18,26,.18); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.75rem; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:.9rem 1rem; }
+  .kpi small { display:block; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; font-size:.68rem; }
+  .kpi strong { display:block; font-size:2rem; line-height:1.15; color:var(--accent); }
+  .kpi span { color:var(--muted); font-size:.8rem; }
+  .chips { display:flex; flex-wrap:wrap; gap:.5rem; }
+  .chip { background:var(--soft); border:1px solid var(--line); border-radius:999px; padding:.3rem .8rem; font-size:.85rem; color:var(--muted); }
+  .chip b { color:var(--text); }
+  .planilha { background:var(--card); border:1px dashed var(--line); border-radius:14px; padding:.8rem 1rem; display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; font-size:.9rem; color:var(--muted); }
+  .planilha .erro { color:var(--atext); } .planilha .ok { color:var(--ok); }
+  .toolbar { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; }
+  .toolbar input[type=search], .toolbar select { font:inherit; padding:.55rem .7rem; border-radius:9px; border:1px solid var(--line); background:var(--soft); color:var(--text); }
+  .toolbar input[type=search] { flex:1 1 200px; }
+  .toolbar label.chk { display:flex; gap:.4rem; align-items:center; color:var(--muted); font-size:.85rem; }
+  .toolbar .grow { flex:1; }
+  .tabela-wrap { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+  table { border-collapse:collapse; width:100%; font-size:.88rem; }
+  th, td { text-align:left; padding:.6rem .75rem; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.07em; white-space:nowrap; position:sticky; top:0; background:var(--card); }
+  tr:last-child td { border-bottom:0; }
+  td small { display:block; color:var(--muted); }
+  .st { font-weight:700; } .st--Confirmado { color:var(--ok); } .st--Cancelado { color:var(--muted); text-decoration:line-through; }
+  tr.cancelado { opacity:.55; }
+  tr.novo { animation:novo 3s ease-out; }
+  @keyframes novo { from { background:rgba(227,30,36,.35); } to { background:transparent; } }
+  .vazio { padding:2rem; text-align:center; color:var(--muted); }
+  #toast { position:fixed; bottom:1rem; left:50%; transform:translateX(-50%); background:var(--deep); color:#fff; padding:.6rem 1rem; border-radius:10px; font-weight:700; opacity:0; pointer-events:none; transition:opacity .25s; }
+  #toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Painel do Kick-off <span>Biocore</span> · Hydra FRC 9163</h1>
+  <div class="top__right"><span id="atualizado">Carregando…</span><button id="btn-atualizar" class="ghost" type="button">Atualizar</button></div>
+</header>
+<main>
+  <section id="totais" class="cards" aria-label="Totais"></section>
+  <section id="perfis" class="chips" aria-label="Por categoria"></section>
+  <section id="planilha" class="planilha" aria-label="Planilha do Google"></section>
+
+  <section class="toolbar" aria-label="Filtros e ações">
+    <input type="search" id="busca" placeholder="Buscar por nome, e-mail ou empresa" />
+    <select id="f-status" aria-label="Status"><option value="Confirmado">Confirmados</option><option value="Cancelado">Cancelados</option><option value="">Todos</option></select>
+    <select id="f-perfil" aria-label="Categoria"><option value="">Todas as categorias</option><option>Patrocinador</option><option>Engenheiro</option><option>Ex-membro (Mentor)</option></select>
+    <label class="chk"><input type="checkbox" id="f-obs" /> Só com restrição/acessibilidade</label>
+    <span class="grow"></span>
+    <button type="button" id="btn-copiar">Copiar tabela</button>
+    <button type="button" id="btn-emails" class="ghost">Copiar e-mails</button>
+    <a class="btn ghost" href="/api/admin/export.csv">Baixar CSV</a>
+  </section>
+
+  <div class="tabela-wrap">
+    <table>
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Empresa</th><th>Categoria</th><th>Acomp.</th><th>Restrições</th><th>Acessibilidade</th><th>Status</th><th>Inscrito em</th></tr></thead>
+      <tbody id="corpo"></tbody>
+    </table>
+    <div id="vazio" class="vazio" hidden>Nenhum convidado com esses filtros.</div>
+  </div>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const dataBR = (iso, curto) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia',
+  ...(curto ? { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' } : { dateStyle:'short', timeStyle:'short' }) });
+function el(tag, cls, texto) { const e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e; }
+
+let dados = null, conhecidos = null;
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 2200); }
+
+async function carregar(manual) {
+  try {
+    const r = await fetch('/api/admin/convidados', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const novo = await r.json();
+    const codigos = new Set(novo.convidados.map((c) => c.codigo));
+    const recentes = new Set();
+    if (conhecidos) novo.convidados.forEach((c) => { if (!conhecidos.has(c.codigo)) recentes.add(c.codigo); });
+    conhecidos = codigos; dados = novo;
+    if (recentes.size) toast(`${recentes.size} nova(s) inscrição(ões)!`);
+    render(recentes);
+    $('atualizado').textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { timeZone:'America/Bahia' })}`;
+    if (manual) toast('Atualizado');
+  } catch {
+    $('atualizado').textContent = 'Sem conexão. Tentando de novo…';
+  }
+}
+
+function kpi(rotulo, valor, sub) {
+  const d = el('div', 'kpi'); d.append(el('small', null, rotulo), el('strong', null, valor), el('span', null, sub || '\u00a0')); return d;
+}
+
+function renderTotais() {
+  const t = dados.totais;
+  $('totais').replaceChildren(
+    kpi('Confirmados', t.confirmados, 'inscrições ativas'),
+    kpi('Acompanhantes', t.acompanhantes, 'somando as inscrições ativas'),
+    kpi('Total de pessoas', t.pessoas, t.vagas ? `de ${t.vagas} vagas` : 'confirmados + acompanhantes'),
+    kpi('Cancelados', t.cancelados, 'presenças retiradas'),
+    kpi('Restrição alimentar', t.comRestricao, 'inscrições com observação'),
+    kpi('Acessibilidade', t.comAcessibilidade, 'inscrições com observação')
+  );
+  const chips = Object.entries(t.porPerfil).map(([nome, v]) => {
+    const c = el('span', 'chip'); c.append(el('b', null, nome), ` · ${v.confirmados} inscrição(ões), ${v.pessoas} pessoa(s)`); return c;
+  });
+  $('perfis').replaceChildren(...chips);
+}
+
+function renderPlanilha() {
+  const p = dados.planilha, box = $('planilha'); box.replaceChildren();
+  if (!p.ativa) {
+    box.append(el('span', null, 'Planilha do Google não configurada. Este painel já mostra tudo ao vivo; use "Copiar tabela" para colar onde quiser.'));
+    return;
+  }
+  const a = el('a', 'btn ghost', 'Abrir planilha'); a.href = p.url; a.target = '_blank'; a.rel = 'noopener';
+  const b = el('button', 'ghost', 'Sincronizar agora'); b.type = 'button';
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await fetch('/api/admin/sincronizar', { method: 'POST' }); await carregar(); toast('Planilha sincronizada'); }
+    finally { b.disabled = false; }
+  });
+  box.append(a, b);
+  if (p.erro) box.append(el('span', 'erro', `Erro na última sincronização: ${p.erro}`));
+  else if (p.ultimaSync) box.append(el('span', 'ok', `Planilha atualizada às ${dataBR(p.ultimaSync)}`));
+  else box.append(el('span', null, 'A planilha atualiza sozinha a cada nova inscrição ou cancelamento.'));
+}
+
+function filtrados() {
+  const q = $('busca').value.trim().toLowerCase();
+  const st = $('f-status').value, pf = $('f-perfil').value, obs = $('f-obs').checked;
+  return dados.convidados.filter((c) =>
+    (!st || c.status === st) && (!pf || c.perfil === pf) && (!obs || c.restricoes || c.acessibilidade) &&
+    (!q || [c.nome, c.nomeCredencial, c.email, c.organizacao].join(' ').toLowerCase().includes(q)));
+}
+
+function render(recentes = new Set()) {
+  renderTotais(); renderPlanilha();
+  const lista = filtrados();
+  const linhas = lista.map((c) => {
+    const tr = el('tr', (c.status === 'Cancelado' ? 'cancelado ' : '') + (recentes.has(c.codigo) ? 'novo' : ''));
+    const nome = el('td'); nome.append(c.nome);
+    if (c.nomeCredencial && c.nomeCredencial !== c.nome) nome.append(el('small', null, `Crachá: ${c.nomeCredencial}`));
+    const st = el('td'); st.append(el('span', `st st--${c.status}`, c.status));
+    tr.append(nome, el('td', null, c.email), el('td', null, c.organizacao), el('td', null, c.perfil),
+      el('td', null, String(c.acompanhantes)), el('td', null, c.restricoes || '—'), el('td', null, c.acessibilidade || '—'),
+      st, el('td', null, dataBR(c.criadoEm, true)));
+    return tr;
+  });
+  $('corpo').replaceChildren(...linhas);
+  $('vazio').hidden = lista.length > 0;
+}
+
+// ---- copiar para colar no Google Sheets / Excel (colunas separadas por TAB) ----
+const limpo = (v) => { let s = String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim(); return /^[=+\-@]/.test(s) ? "'" + s : s; };
+async function copiar(texto, msg) {
+  try { await navigator.clipboard.writeText(texto); }
+  catch { const t = document.createElement('textarea'); t.value = texto; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+  toast(msg);
+}
+$('btn-copiar').addEventListener('click', () => {
+  const cab = ['Código','Nome','Nome no crachá','E-mail','Empresa/Instituição','Categoria','Acompanhantes','Restrições alimentares','Acessibilidade','Status','Inscrito em'];
+  const linhas = filtrados().map((c) => [c.codigo, c.nome, c.nomeCredencial || c.nome, c.email, c.organizacao, c.perfil,
+    c.acompanhantes, c.restricoes, c.acessibilidade, c.status, dataBR(c.criadoEm)].map(limpo).join('\t'));
+  copiar([cab.join('\t'), ...linhas].join('\n'), `${linhas.length} linha(s) copiada(s). Cole na planilha.`);
+});
+$('btn-emails').addEventListener('click', () => {
+  const emails = filtrados().map((c) => c.email);
+  copiar(emails.join('; '), `${emails.length} e-mail(s) copiado(s)`);
+});
+
+['busca', 'f-status', 'f-perfil', 'f-obs'].forEach((id) => $(id).addEventListener('input', () => dados && render()));
+$('btn-atualizar').addEventListener('click', () => carregar(true));
+setInterval(() => { if (!document.hidden) carregar(); }, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) carregar(); });
+carregar();
+</script>
+</body>
+</html>
