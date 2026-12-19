@@ -135,12 +135,12 @@ manageForm.addEventListener('submit', async (e) => {
 
   const originais = Array.from(track.children).map((li) => li.cloneNode(true));
   const reduzir = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const VELOCIDADE = 55; // pixels por segundo
+  const VELOCIDADE = 55; 
 
   function montar() {
     track.replaceChildren(...originais.map((li) => li.cloneNode(true)));
     faixa.classList.remove('is-ready');
-    if (reduzir.matches) return; // sem animação: mostra a lista uma vez, rolável
+    if (reduzir.matches) return; 
 
     const gap = parseFloat(getComputedStyle(track).columnGap) || 16;
     const larguraGrupo = track.scrollWidth + gap;
@@ -172,7 +172,6 @@ manageForm.addEventListener('submit', async (e) => {
 (function quemSomos() {
   const reduzir = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  // Números: contam de 0 até o valor quando aparecem na tela
   const numeros = document.querySelectorAll('.stat__num[data-count]');
   function contar(el) {
     const alvo = Number(el.dataset.count);
@@ -243,11 +242,9 @@ manageForm.addEventListener('submit', async (e) => {
     if (e.key === 'ArrowRight') { ir(atual + 1); reiniciar(); }
   });
 
-  // pausa com o mouse em cima ou dedo na foto
   stage.addEventListener('mouseenter', () => { pausado = true; parar(); });
   stage.addEventListener('mouseleave', () => { pausado = false; iniciar(); });
 
-  // deslizar o dedo
   let x0 = null;
   stage.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
   stage.addEventListener('touchend', (e) => {

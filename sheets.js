@@ -27,7 +27,6 @@ function lerCredenciais() {
 
 const cred = lerCredenciais();
 
-// A planilha é OBRIGATÓRIA: o servidor não liga se algo abaixo estiver faltando.
 function problemas() {
   const p = [];
   if (!SHEET_ID) {
@@ -98,18 +97,15 @@ async function sincronizar(db) {
   const raiz = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}`;
   const enc = (s) => encodeURIComponent(s);
 
-  // 1) o cabeçalho é sempre reescrito, para ficar igual ao do sistema
   await api('PUT', `${raiz}/values/${enc(`'${ABA}'!A1:K1`)}?valueInputOption=RAW`, {
     majorDimension: 'ROWS', values: [CABECALHO]
   });
 
-  // 2) descobre em que linha cada e-mail já está
   const lido = await api('GET', `${raiz}/values/${enc(`'${ABA}'!${COL_EMAIL}:${COL_EMAIL}`)}`);
   const col = (lido.values || []).map((r) => String(r[0] || '').trim().toLowerCase());
   const linhaDoEmail = new Map();
   col.forEach((email, i) => { if (i > 0 && email) linhaDoEmail.set(email, i + 1); });
 
-  // 3) atualiza quem já está na planilha e acrescenta quem é novo
   const convidados = db.prepare('SELECT * FROM convidados ORDER BY criado_em ASC').all();
   const atualizar = [];
   const novos = [];
@@ -128,13 +124,7 @@ async function sincronizar(db) {
     });
   }
 }
-// ====================================================================
-// COLE ESTE BLOCO NO sheets.js, logo ANTES da linha "let timer = null, rodando = false..."
-// Serve para hospedagem gratuita: quando o servidor reinicia e o disco é apagado,
-// a lista de inscritos é recuperada a partir da planilha do Google.
-// ====================================================================
 
-// "19/12/2026 18:36" (horário da Bahia, como a planilha guarda) -> data ISO
 function paraISO(textoBR) {
   const m = String(textoBR || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})\D+(\d{1,2}):(\d{2})/);
   if (!m) return null;
@@ -144,7 +134,6 @@ function paraISO(textoBR) {
   return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
 }
 
-// Só age se o banco estiver VAZIO (ou seja, o disco foi apagado). Não altera nada se já houver dados.
 async function restaurar(db) {
   if (!ativa) return 0;
   const { total } = db.prepare('SELECT COUNT(*) AS total FROM convidados').get();
@@ -206,14 +195,12 @@ async function executar(db) {
   }
 }
 
-// Chamado a cada inscrição ou cancelamento: sincroniza em ~1,5 s (agrupa vários de uma vez).
 function agendar(db) {
   if (!ativa) return;
   clearTimeout(timer);
   timer = setTimeout(() => executar(db), 1500);
 }
 
-// Chamado uma vez quando o servidor liga: sincroniza já e repete de tempos em tempos.
 function iniciar(db) {
   if (!ativa) return;
   executar(db);

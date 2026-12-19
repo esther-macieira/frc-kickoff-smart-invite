@@ -7,7 +7,6 @@ const SHEET_ID = (process.env.GOOGLE_SHEET_ID || '').trim();
 const ABA = (process.env.GOOGLE_SHEET_TAB || 'Convidados').trim();
 const TITULO = 'Kick-off Biocore · Convidados · Hydra FRC 9163';
 
-// Cores (as mesmas da identidade do site)
 const VERMELHO = '#B3121A';
 const FAIXA = '#FBF1F1';
 const BRANCO = '#FFFFFF';
@@ -36,7 +35,6 @@ function lerCredenciais() {
   return null;
 }
 
-// Largura de cada coluna, escolhida pelo texto do cabeçalho (funciona mesmo se as colunas mudarem).
 function largura(titulo) {
   const t = String(titulo).toLowerCase();
   if (t.includes('crachá') || t.includes('cracha')) return 170;
@@ -88,7 +86,6 @@ async function formatar(opcoes = {}) {
     return r.json();
   }
 
-  // 1) descobre a aba e o que já existe nela (para poder refazer sem duplicar)
   const campos = 'sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)),bandedRanges(bandedRangeId),conditionalFormats)';
   const meta = await chamar('GET', `${raiz}?fields=${encodeURIComponent(campos)}`);
   const aba = (meta.sheets || []).find((s) => s.properties.title === ABA);
@@ -96,7 +93,6 @@ async function formatar(opcoes = {}) {
   const sheetId = aba.properties.sheetId;
   const totalLinhas = aba.properties.gridProperties.rowCount;
 
-  // 2) lê o cabeçalho para saber quantas colunas existem e o que cada uma é
   const lido = await chamar('GET', `${raiz}/values/${encodeURIComponent(`'${ABA}'!1:1`)}`);
   const cab = ((lido.values || [])[0] || []).map((c) => String(c));
   if (!cab.length) {
@@ -109,12 +105,10 @@ async function formatar(opcoes = {}) {
 
   const pedidos = [];
 
-  // 3) limpa o que o script fez antes
   for (const b of aba.bandedRanges || []) pedidos.push({ deleteBanding: { bandedRangeId: b.bandedRangeId } });
   const nRegras = (aba.conditionalFormats || []).length;
   for (let i = nRegras - 1; i >= 0; i--) pedidos.push({ deleteConditionalFormatRule: { sheetId, index: i } });
 
-  // 4) título do arquivo, cor da aba e cabeçalho congelado (fica fixo ao rolar)
   pedidos.push({ updateSpreadsheetProperties: { properties: { title: TITULO }, fields: 'title' } });
   pedidos.push({
     updateSheetProperties: {
@@ -123,7 +117,6 @@ async function formatar(opcoes = {}) {
     }
   });
 
-  // 5) corpo da tabela: texto alinhado ao meio e quebra de linha dentro da célula
   pedidos.push({
     repeatCell: {
       range: intervalo(1, totalLinhas),
@@ -132,7 +125,6 @@ async function formatar(opcoes = {}) {
     }
   });
 
-  // 6) cabeçalho vermelho, texto branco em negrito
   pedidos.push({
     repeatCell: {
       range: intervalo(0, 1),
@@ -156,7 +148,6 @@ async function formatar(opcoes = {}) {
     }
   });
 
-  // 7) linhas alternadas (branco e rosado bem claro)
   pedidos.push({
     addBanding: {
       bandedRange: {
@@ -166,10 +157,8 @@ async function formatar(opcoes = {}) {
     }
   });
 
-  // 8) filtro nas setas do cabeçalho
   pedidos.push({ setBasicFilter: { filter: { range: intervalo(0, totalLinhas) } } });
 
-  // 9) largura de cada coluna
   cab.forEach((titulo, i) => {
     pedidos.push({
       updateDimensionProperties: {
@@ -180,7 +169,6 @@ async function formatar(opcoes = {}) {
     });
   });
 
-  // 10) cores do status
   const iStatus = cab.findIndex((c) => c.toLowerCase().includes('status'));
   if (iStatus >= 0) {
     const letra = letraDaColuna(iStatus);
@@ -192,7 +180,6 @@ async function formatar(opcoes = {}) {
         fields: 'userEnteredFormat(horizontalAlignment,textFormat)'
       }
     });
-    // Confirmado = verde
     pedidos.push({
       addConditionalFormatRule: {
         index: 0,
@@ -205,7 +192,6 @@ async function formatar(opcoes = {}) {
         }
       }
     });
-    // Cancelado = cinza, e a linha inteira fica apagada e riscada
     pedidos.push({
       addConditionalFormatRule: {
         index: 1,
