@@ -80,7 +80,7 @@ rsvpForm.addEventListener('submit', async (e) => {
     rsvpForm.reset();
     mostrarConfirmado(r.json.codigo, r.json.nome);
     if (!r.json.emailEnviado) {
-      mensagem(statusMsg, 'Não conseguimos enviar o e-mail agora. Anote o código acima: você vai precisar dele para retirar a presença.', 'warn');
+      mensagem(statusMsg, 'Anote o código acima ou tire um print da tela: você vai precisar dele para retirar a presença.', 'warn');
     }
     return;
   }
@@ -266,4 +266,3 @@ manageForm.addEventListener('submit', async (e) => {
 
   ir(0);
 })();
-

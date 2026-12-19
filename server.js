@@ -351,11 +351,20 @@ function exigirAdmin(req, res, next) {
 
 montarAdmin(app, { db, exigirAdmin, maxVagas: MAX_VAGAS });
 
-app.listen(PORT, () => {
-  console.log(`Rodando em ${SITE_URL}`);
-  if (process.env.NODE_ENV === 'production' && /localhost|127\.0\.0\.1/.test(SITE_URL)) {
-    console.warn('[aviso] SITE_URL ainda aponta para localhost: os links dos e-mails vão sair errados. Defina o endereço final do site.');
-  }
-});
+// Rota simples para o UptimeRobot "cutucar" o site e impedir que a hospedagem gratuita durma.
+app.get('/health', (req, res) => res.type('text').send('ok'));
 
-sheets.iniciar(db); // sincroniza com a planilha ao ligar e repete a cada 2 minutos
+// Liga o servidor. Antes, se o banco estiver vazio (hospedagem gratuita apaga o disco ao reiniciar),
+// recupera a lista de inscritos a partir da planilha do Google.
+(async () => {
+  await sheets.restaurar(db);
+
+  app.listen(PORT, () => {
+    console.log(`Rodando em ${SITE_URL}`);
+    if (process.env.NODE_ENV === 'production' && /localhost|127\.0\.0\.1/.test(SITE_URL)) {
+      console.warn('[aviso] SITE_URL ainda aponta para localhost: os links dos e-mails vão sair errados. Defina o endereço final do site.');
+    }
+  });
+
+  sheets.iniciar(db); // sincroniza com a planilha ao ligar e repete a cada 2 minutos
+})();

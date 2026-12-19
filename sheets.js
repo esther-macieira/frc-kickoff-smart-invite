@@ -128,6 +128,65 @@ async function sincronizar(db) {
     });
   }
 }
+// ====================================================================
+// COLE ESTE BLOCO NO sheets.js, logo ANTES da linha "let timer = null, rodando = false..."
+// Serve para hospedagem gratuita: quando o servidor reinicia e o disco é apagado,
+// a lista de inscritos é recuperada a partir da planilha do Google.
+// ====================================================================
+
+// "19/12/2026 18:36" (horário da Bahia, como a planilha guarda) -> data ISO
+function paraISO(textoBR) {
+  const m = String(textoBR || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})\D+(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const [, d, mo, a, h, mi] = m;
+  const ano = a.length === 2 ? `20${a}` : a;
+  const dt = new Date(`${ano}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}T${h.padStart(2, '0')}:${mi}:00-03:00`);
+  return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
+}
+
+// Só age se o banco estiver VAZIO (ou seja, o disco foi apagado). Não altera nada se já houver dados.
+async function restaurar(db) {
+  if (!ativa) return 0;
+  const { total } = db.prepare('SELECT COUNT(*) AS total FROM convidados').get();
+  if (total > 0) return 0;
+
+  const raiz = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}`;
+  const enc = (s) => encodeURIComponent(s);
+  let ultimoErro = null;
+
+  for (let tentativa = 1; tentativa <= 3; tentativa++) {
+    try {
+      const lido = await api('GET', `${raiz}/values/${enc(`'${ABA}'!A2:K`)}`);
+      const inserir = db.prepare(`
+        INSERT OR IGNORE INTO convidados
+          (codigo, nome, nome_credencial, email, organizacao, perfil, restricoes, acessibilidade,
+           consentimento_em, status, criado_em, atualizado_em)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      const agora = new Date().toISOString();
+      let n = 0;
+      db.transaction(() => {
+        for (const linhaPlanilha of lido.values || []) {
+          const [codigo, nome, cracha, email, org, perfil, restr, acess, status, criado, atual] =
+            Array.from({ length: 11 }, (_, i) => String(linhaPlanilha[i] ?? '').trim());
+          if (!codigo || !nome || !email || !org || !perfil) continue;
+          const criadoEm = paraISO(criado) || agora;
+          n += inserir.run(
+            codigo.toUpperCase(), nome, cracha === nome ? '' : cracha, email.toLowerCase(), org, perfil,
+            restr, acess, criadoEm, status === 'Cancelado' ? 'Cancelado' : 'Confirmado',
+            criadoEm, paraISO(atual) || criadoEm
+          ).changes;
+        }
+      })();
+      console.log(`[planilha] ${n} inscrição(ões) recuperada(s) da planilha.`);
+      return n;
+    } catch (err) {
+      ultimoErro = err;
+      await new Promise((r) => setTimeout(r, 2000 * tentativa));
+    }
+  }
+  console.error('[planilha] Não consegui recuperar a lista da planilha:', ultimoErro && ultimoErro.message);
+  return 0;
+}
 
 let timer = null, rodando = false, pendente = false;
 
@@ -177,4 +236,4 @@ function status() {
   };
 }
 
-module.exports = { agendarSincronizacao: agendar, iniciar, sincronizarAgora, status, problemas };
+module.exports = { agendarSincronizacao: agendar, iniciar, sincronizarAgora, status, problemas, restaurar };

@@ -165,7 +165,7 @@
 
         <div id="rsvp-done" hidden>
           <p class="msg msg--ok"><strong>Sua inscrição está confirmada<span id="done-name"></span>!</strong></p>
-          <p>Seu código de confirmação é <code id="done-code"></code>. Enviamos o mesmo código para o seu e-mail (olhe também a caixa de spam). Guarde-o: é com ele que você retira a presença, se precisar.</p>
+          <p>Seu código de confirmação é <code id="done-code"></code>. Guarde-o (tire um print da tela): é com ele que você retira a presença, se precisar.</p>
           <p>Não é possível se inscrever de novo com os mesmos dados enquanto a inscrição estiver ativa.</p>
           <button type="button" id="btn-retirar" class="btn--ghost-btn">Retirar minha presença</button>
         </div>
@@ -211,7 +211,7 @@
 
         <p id="status-msg" role="status" aria-live="polite"></p>
         <p id="dup-msg" class="msg msg--warn" hidden>
-          Já existe uma inscrição com esses dados. Se foi você, use o código enviado ao seu e-mail para
+          Já existe uma inscrição com esses dados. Se foi você, use o código que apareceu na sua confirmação para
           <a href="#gerenciar">retirar minha presença</a>.
         </p>
       </section>
@@ -279,13 +279,13 @@
 
         <details>
           <summary>E se eu tiver um imprevisto e precisar desmarcar?</summary>
-          <p>Sem problemas. Você pode retirar sua presença a qualquer momento (inclusive no dia do evento) usando o código enviado para o seu e-mail, no bloco logo abaixo, ou escrevendo para <strong>ae.frc.hydra@gmail.com</strong>.</p>
+          <p>Sem problemas. Você pode retirar sua presença a qualquer momento (inclusive no dia do evento) usando o código mostrado na sua confirmação, no bloco logo abaixo, ou escrevendo para <strong>ae.frc.hydra@gmail.com</strong>.</p>
         </details>
       </section>
 
       <section class="card card--quiet" id="gerenciar">
         <h2>Retirar minha presença</h2>
-        <p>Se não puder mais comparecer, informe o código da sua confirmação (ele foi enviado para o seu e-mail).</p>
+        <p>Se não puder mais comparecer, informe o código da sua confirmação (ele aparece na tela quando você confirma a presença).</p>
         <form id="manage-form">
           <input type="text" name="codigo" placeholder="Código da confirmação" autocomplete="off" autocapitalize="characters" maxlength="20" required />
           <button type="submit">Retirar minha presença</button>
