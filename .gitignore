@@ -1,3 +1,5 @@
 node_modules/
 .env
+credenciais-google.json
+kickoff-hydra-*.json
 data/

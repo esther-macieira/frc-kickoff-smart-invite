@@ -72,7 +72,7 @@
 
   <div class="tabela-wrap">
     <table>
-      <thead><tr><th>Nome</th><th>E-mail</th><th>Empresa</th><th>Categoria</th><th>Acomp.</th><th>Restrições</th><th>Acessibilidade</th><th>Status</th><th>Inscrito em</th></tr></thead>
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Empresa</th><th>Categoria</th><th>Restrições</th><th>Acessibilidade</th><th>Status</th><th>Inscrito em</th></tr></thead>
       <tbody id="corpo"></tbody>
     </table>
     <div id="vazio" class="vazio" hidden>Nenhum convidado com esses filtros.</div>
@@ -115,15 +115,13 @@ function kpi(rotulo, valor, sub) {
 function renderTotais() {
   const t = dados.totais;
   $('totais').replaceChildren(
-    kpi('Confirmados', t.confirmados, 'inscrições ativas'),
-    kpi('Acompanhantes', t.acompanhantes, 'somando as inscrições ativas'),
-    kpi('Total de pessoas', t.pessoas, t.vagas ? `de ${t.vagas} vagas` : 'confirmados + acompanhantes'),
+    kpi('Confirmados', t.confirmados, t.vagas ? `de ${t.vagas} vagas` : 'inscrições ativas'),
     kpi('Cancelados', t.cancelados, 'presenças retiradas'),
     kpi('Restrição alimentar', t.comRestricao, 'inscrições com observação'),
     kpi('Acessibilidade', t.comAcessibilidade, 'inscrições com observação')
   );
   const chips = Object.entries(t.porPerfil).map(([nome, v]) => {
-    const c = el('span', 'chip'); c.append(el('b', null, nome), ` · ${v.confirmados} inscrição(ões), ${v.pessoas} pessoa(s)`); return c;
+    const c = el('span', 'chip'); c.append(el('b', null, nome), ` · ${v.confirmados}`); return c;
   });
   $('perfis').replaceChildren(...chips);
 }
@@ -131,20 +129,23 @@ function renderTotais() {
 function renderPlanilha() {
   const p = dados.planilha, box = $('planilha'); box.replaceChildren();
   if (!p.ativa) {
-    box.append(el('span', null, 'Planilha do Google não configurada. Este painel já mostra tudo ao vivo; use "Copiar tabela" para colar onde quiser.'));
+    box.append(el('span', null, 'Planilha do Google ainda não conectada. Enquanto isso, use "Copiar tabela" ou "Baixar CSV" abaixo.'));
     return;
   }
   const a = el('a', 'btn ghost', 'Abrir planilha'); a.href = p.url; a.target = '_blank'; a.rel = 'noopener';
   const b = el('button', 'ghost', 'Sincronizar agora'); b.type = 'button';
   b.addEventListener('click', async () => {
     b.disabled = true;
-    try { await fetch('/api/admin/sincronizar', { method: 'POST' }); await carregar(); toast('Planilha sincronizada'); }
-    finally { b.disabled = false; }
+    try {
+      await fetch('/api/admin/sincronizar', { method: 'POST' });
+      await carregar();
+      toast(dados.planilha.erro ? 'A planilha não foi atualizada (veja o aviso)' : 'Planilha sincronizada');
+    } finally { b.disabled = false; }
   });
   box.append(a, b);
-  if (p.erro) box.append(el('span', 'erro', `Erro na última sincronização: ${p.erro}`));
-  else if (p.ultimaSync) box.append(el('span', 'ok', `Planilha atualizada às ${dataBR(p.ultimaSync)}`));
-  else box.append(el('span', null, 'A planilha atualiza sozinha a cada nova inscrição ou cancelamento.'));
+  if (p.erro) box.append(el('span', 'erro', `ATENÇÃO: a planilha NÃO está atualizada. ${p.erro}`));
+  else if (p.ultimaSync) box.append(el('span', 'ok', `Planilha atualizada às ${dataBR(p.ultimaSync)}. Ela se atualiza sozinha a cada inscrição e a cada 2 minutos.`));
+  else box.append(el('span', null, 'Aguardando a primeira sincronização…'));
 }
 
 function filtrados() {
@@ -164,7 +165,7 @@ function render(recentes = new Set()) {
     if (c.nomeCredencial && c.nomeCredencial !== c.nome) nome.append(el('small', null, `Crachá: ${c.nomeCredencial}`));
     const st = el('td'); st.append(el('span', `st st--${c.status}`, c.status));
     tr.append(nome, el('td', null, c.email), el('td', null, c.organizacao), el('td', null, c.perfil),
-      el('td', null, String(c.acompanhantes)), el('td', null, c.restricoes || '—'), el('td', null, c.acessibilidade || '—'),
+      el('td', null, c.restricoes || '—'), el('td', null, c.acessibilidade || '—'),
       st, el('td', null, dataBR(c.criadoEm, true)));
     return tr;
   });
@@ -180,9 +181,9 @@ async function copiar(texto, msg) {
   toast(msg);
 }
 $('btn-copiar').addEventListener('click', () => {
-  const cab = ['Código','Nome','Nome no crachá','E-mail','Empresa/Instituição','Categoria','Acompanhantes','Restrições alimentares','Acessibilidade','Status','Inscrito em'];
+  const cab = ['Código','Nome','Nome no crachá','E-mail','Empresa/Instituição','Categoria','Restrições alimentares','Acessibilidade','Status','Inscrito em'];
   const linhas = filtrados().map((c) => [c.codigo, c.nome, c.nomeCredencial || c.nome, c.email, c.organizacao, c.perfil,
-    c.acompanhantes, c.restricoes, c.acessibilidade, c.status, dataBR(c.criadoEm)].map(limpo).join('\t'));
+    c.restricoes, c.acessibilidade, c.status, dataBR(c.criadoEm)].map(limpo).join('\t'));
   copiar([cab.join('\t'), ...linhas].join('\n'), `${linhas.length} linha(s) copiada(s). Cole na planilha.`);
 });
 $('btn-emails').addEventListener('click', () => {

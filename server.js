@@ -1,14 +1,20 @@
-const express = require('express');
 const path = require('path');
 const fs = require('fs');
+
+// Lê o arquivo .env (precisa do Node 20.12 ou mais novo). Se o servidor já recebe as
+// variáveis de outro jeito (por exemplo, no painel da hospedagem), isto não muda nada.
+try { process.loadEnvFile(path.join(__dirname, '.env')); } catch { /* sem .env: usa o ambiente */ }
+
+const express = require('express');
 const crypto = require('crypto');
 const Database = require('better-sqlite3');
 const nodemailer = require('nodemailer');
-const XLSX = require('xlsx');
 const sheets = require('./sheets');
 const montarAdmin = require('./admin');
 
 const PORT = process.env.PORT || 3000;
+// Endereço FINAL do site (ex.: https://kickoff.exemplo.com.br). Aparece nos e-mails, no arquivo
+// de calendário e na prévia do link no WhatsApp. Enquanto testa no seu computador, pode ficar assim.
 const SITE_URL = (process.env.SITE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'kickoff.db');
 const MAX_VAGAS = Number(process.env.MAX_VAGAS) || 0; // 0 = sem limite
@@ -18,6 +24,17 @@ const SMTP_PASS = process.env.SMTP_PASS || '';
 
 const PERFIS = ['Patrocinador', 'Engenheiro', 'Ex-membro (Mentor)'];
 
+// ---- Painel e planilha são OBRIGATÓRIOS: sem eles o servidor não liga ----
+const pendencias = [];
+if (ADMIN_PASSWORD.length < 8) {
+  pendencias.push('ADMIN_PASSWORD: defina a senha do painel /admin (mínimo de 8 caracteres).');
+}
+if (pendencias.length) {
+  console.error('\nO servidor NÃO foi iniciado. Falta configurar no arquivo .env:\n');
+  pendencias.forEach((p) => console.error('  - ' + p));
+  console.error('\nUse o arquivo .env.example como modelo.\n');
+  process.exit(1);
+}
 
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 const db = new Database(DB_PATH);
@@ -31,7 +48,6 @@ db.exec(`
     email TEXT NOT NULL UNIQUE,
     organizacao TEXT NOT NULL,
     perfil TEXT NOT NULL,
-    acompanhantes INTEGER NOT NULL DEFAULT 0,
     restricoes TEXT NOT NULL DEFAULT '',
     acessibilidade TEXT NOT NULL DEFAULT '',
     consentimento_em TEXT NOT NULL,
@@ -43,22 +59,20 @@ db.exec(`
 
 const qPorEmail = db.prepare('SELECT * FROM convidados WHERE email = ?');
 const qPorCodigo = db.prepare('SELECT * FROM convidados WHERE codigo = ?');
-const qTotal = db.prepare(
-  "SELECT COALESCE(SUM(1 + acompanhantes), 0) AS total FROM convidados WHERE status = 'Confirmado'"
-);
+const qTotal = db.prepare("SELECT COUNT(*) AS total FROM convidados WHERE status = 'Confirmado'");
 const qInserir = db.prepare(`
   INSERT INTO convidados
-    (codigo, nome, nome_credencial, email, organizacao, perfil, acompanhantes,
+    (codigo, nome, nome_credencial, email, organizacao, perfil,
      restricoes, acessibilidade, consentimento_em, status, criado_em, atualizado_em)
   VALUES
-    (@codigo, @nome, @nomeCredencial, @email, @organizacao, @perfil, @acompanhantes,
+    (@codigo, @nome, @nomeCredencial, @email, @organizacao, @perfil,
      @restricoes, @acessibilidade, @agora, 'Confirmado', @agora, @agora)
 `);
 
 const qReativar = db.prepare(`
   UPDATE convidados SET
     codigo = @codigo, nome = @nome, nome_credencial = @nomeCredencial,
-    organizacao = @organizacao, perfil = @perfil, acompanhantes = @acompanhantes,
+    organizacao = @organizacao, perfil = @perfil,
     restricoes = @restricoes, acessibilidade = @acessibilidade,
     consentimento_em = @agora, status = 'Confirmado', atualizado_em = @agora
   WHERE email = @email
@@ -90,33 +104,33 @@ function validar(body = {}) {
   const perfil = limpar(body.perfil, 40);
   const restricoes = limpar(body.restricoes, 300);
   const acessibilidade = limpar(body.acessibilidade, 300);
-  const acompanhantes = Number.parseInt(body.acompanhantes ?? 0, 10);
 
   if (nome.length < 2) return { erro: 'Informe seu nome.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { erro: 'Informe um e-mail válido.' };
   if (!organizacao) return { erro: 'Informe sua empresa ou instituição.' };
   if (!PERFIS.includes(perfil)) return { erro: 'Escolha como você vem ao evento.' };
-  if (!Number.isInteger(acompanhantes) || acompanhantes < 0 || acompanhantes > 10) {
-    return { erro: 'O número de acompanhantes deve ficar entre 0 e 10.' };
-  }
   if (!(body.consentimento === true || body.consentimento === 'true')) {
     return { erro: 'É preciso concordar com o uso dos dados para confirmar a presença.' };
   }
 
   return {
-    dados: { nome, nomeCredencial, email, organizacao, perfil, acompanhantes, restricoes, acessibilidade }
+    dados: { nome, nomeCredencial, email, organizacao, perfil, restricoes, acessibilidade }
   };
 }
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Evita que o Excel execute fórmulas digitadas por convidados (=, +, -, @).
-const seguroPlanilha = (v) => (typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v);
-
 const transporte =
   SMTP_USER && SMTP_PASS
-    ? nodemailer.createTransport({ service: 'gmail', auth: { user: SMTP_USER, pass: SMTP_PASS } })
+    ? nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: SMTP_USER, pass: SMTP_PASS },
+        // Se o Gmail não responder, desiste em poucos segundos (o site mostra o código na tela).
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000
+      })
     : null;
 
 if (!transporte) {
@@ -178,11 +192,21 @@ async function enviarConfirmacao(d, codigo) {
 const app = express();
 app.set('trust proxy', 1); // necessário em hospedagens que ficam atrás de proxy (Render, Railway...)
 app.use(express.json({ limit: '20kb' }));
+
+// Página inicial: troca %SITE_URL% pelo endereço do site (usado na prévia do link no WhatsApp etc.).
+function paginaInicial(req, res) {
+  const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
+    .replaceAll('%SITE_URL%', SITE_URL);
+  res.type('html').send(html);
+}
+app.get(['/', '/index.html'], paginaInicial);
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Consultar/cancelar por código: limite contra quem tenta adivinhar códigos.
 const tentativas = new Map();
 setInterval(() => tentativas.clear(), 60 * 60 * 1000).unref();
 app.use('/api/rsvp', (req, res, next) => {
+  if (req.method === 'POST') return next(); // inscrições têm o limite próprio, abaixo
   const agora = Date.now();
   const lista = (tentativas.get(req.ip) || []).filter((t) => agora - t < 10 * 60 * 1000);
   lista.push(agora);
@@ -193,7 +217,24 @@ app.use('/api/rsvp', (req, res, next) => {
   next();
 });
 
+// Inscrições novas: no máximo 10 por hora por endereço (protege o Gmail da equipe contra abuso).
+const inscricoesPorIp = new Map();
+setInterval(() => inscricoesPorIp.clear(), 60 * 60 * 1000).unref();
+function podeInscrever(ip) {
+  const agora = Date.now();
+  const lista = (inscricoesPorIp.get(ip) || []).filter((t) => agora - t < 60 * 60 * 1000);
+  if (lista.length >= 10) { inscricoesPorIp.set(ip, lista); return false; }
+  lista.push(agora);
+  inscricoesPorIp.set(ip, lista);
+  return true;
+}
+
 app.post('/api/rsvp', async (req, res) => {
+  // Campo escondido que só robôs preenchem: finge que deu certo, sem salvar nem enviar e-mail.
+  if (req.body && req.body.nm_ctl_7) {
+    return res.status(201).json({ codigo: 'AAAAAAAA', nome: 'Convidado', status: 'Confirmado', emailEnviado: true });
+  }
+
   const v = validar(req.body);
   if (v.erro) return res.status(400).json({ erro: v.erro });
   const d = v.dados;
@@ -208,12 +249,18 @@ app.post('/api/rsvp', async (req, res) => {
 
   if (MAX_VAGAS) {
     const { total } = qTotal.get();
-    if (total + 1 + d.acompanhantes > MAX_VAGAS) {
+    if (total + 1 > MAX_VAGAS) {
       return res.status(409).json({
         erro: 'As vagas estão esgotadas. Escreva para ae.frc.hydra@gmail.com para entrar em contato com a equipe.',
         esgotado: true
       });
     }
+  }
+
+  if (!podeInscrever(req.ip)) {
+    return res.status(429).json({
+      erro: 'Muitas inscrições deste endereço. Tente de novo mais tarde ou escreva para ae.frc.hydra@gmail.com.'
+    });
   }
 
   const codigo = gerarCodigo();
@@ -236,7 +283,7 @@ app.post('/api/rsvp', async (req, res) => {
 app.get('/api/rsvp/:codigo', (req, res) => {
   const item = qPorCodigo.get(String(req.params.codigo).trim().toUpperCase());
   if (!item) return res.status(404).json({ erro: 'Código não encontrado.' });
-  res.json({ nome: item.nome, perfil: item.perfil, acompanhantes: item.acompanhantes, status: item.status });
+  res.json({ nome: item.nome, perfil: item.perfil, status: item.status });
 });
 
 app.patch('/api/rsvp/:codigo/cancelar', (req, res) => {
@@ -291,9 +338,6 @@ app.get('/kickoff-biocore.ics', (req, res) => {
 });
 
 function exigirAdmin(req, res, next) {
-  if (!ADMIN_PASSWORD) {
-    return res.status(503).send('Exportação desativada: defina ADMIN_PASSWORD no .env.');
-  }
   const [tipo, b64] = (req.headers.authorization || '').split(' ');
   if (tipo === 'Basic' && b64) {
     const senha = Buffer.from(b64, 'base64').toString().split(':').slice(1).join(':');
@@ -305,33 +349,13 @@ function exigirAdmin(req, res, next) {
   res.status(401).send('Acesso restrito.');
 }
 
-app.get('/api/export.xlsx', exigirAdmin, (req, res) => {
-  const linhas = db
-    .prepare('SELECT * FROM convidados ORDER BY perfil, nome')
-    .all()
-    .map((c) => ({
-      Código: c.codigo,
-      Nome: seguroPlanilha(c.nome),
-      'Nome na identificação': seguroPlanilha(c.nome_credencial || c.nome),
-      'E-mail': seguroPlanilha(c.email),
-      'Empresa/Instituição': seguroPlanilha(c.organizacao),
-      Categoria: c.perfil,
-      Acompanhantes: c.acompanhantes,
-      'Restrições alimentares': seguroPlanilha(c.restricoes),
-      Acessibilidade: seguroPlanilha(c.acessibilidade),
-      Status: c.status,
-      'Inscrito em': c.criado_em,
-      'Atualizado em': c.atualizado_em
-    }));
-  const ws = XLSX.utils.json_to_sheet(linhas);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Convidados');
-  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-  res.setHeader('Content-Disposition', 'attachment; filename="kickoff-convidados.xlsx"');
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.send(buffer);
-});
-
 montarAdmin(app, { db, exigirAdmin, maxVagas: MAX_VAGAS });
 
-app.listen(PORT, () => console.log(`Rodando em ${SITE_URL}`));
+app.listen(PORT, () => {
+  console.log(`Rodando em ${SITE_URL}`);
+  if (process.env.NODE_ENV === 'production' && /localhost|127\.0\.0\.1/.test(SITE_URL)) {
+    console.warn('[aviso] SITE_URL ainda aponta para localhost: os links dos e-mails vão sair errados. Defina o endereço final do site.');
+  }
+});
+
+sheets.iniciar(db); // sincroniza com a planilha ao ligar e repete a cada 2 minutos

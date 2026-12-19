@@ -37,18 +37,14 @@ module.exports = function montarAdmin(app, { db, exigirAdmin, maxVagas = 0 }) {
 
   function totais(linhas) {
     const conf = linhas.filter((c) => c.status === 'Confirmado');
-    const acomp = conf.reduce((s, c) => s + c.acompanhantes, 0);
     const porPerfil = {};
     for (const c of conf) {
-      const p = (porPerfil[c.perfil] ||= { confirmados: 0, pessoas: 0 });
+      const p = (porPerfil[c.perfil] ||= { confirmados: 0 });
       p.confirmados += 1;
-      p.pessoas += 1 + c.acompanhantes;
     }
     return {
       confirmados: conf.length,
       cancelados: linhas.length - conf.length,
-      acompanhantes: acomp,
-      pessoas: conf.length + acomp,
       vagas: maxVagas,
       comRestricao: conf.filter((c) => c.restricoes).length,
       comAcessibilidade: conf.filter((c) => c.acessibilidade).length,
@@ -73,7 +69,6 @@ module.exports = function montarAdmin(app, { db, exigirAdmin, maxVagas = 0 }) {
         email: c.email,
         organizacao: c.organizacao,
         perfil: c.perfil,
-        acompanhantes: c.acompanhantes,
         restricoes: c.restricoes,
         acessibilidade: c.acessibilidade,
         status: c.status,
@@ -89,11 +84,11 @@ module.exports = function montarAdmin(app, { db, exigirAdmin, maxVagas = 0 }) {
 
   app.get('/api/admin/export.csv', privado, protegido, (req, res) => {
     const cab = ['Código', 'Nome', 'Nome no crachá', 'E-mail', 'Empresa/Instituição', 'Categoria',
-      'Acompanhantes', 'Restrições alimentares', 'Acessibilidade', 'Status', 'Inscrito em', 'Atualizado em'];
+      'Restrições alimentares', 'Acessibilidade', 'Status', 'Inscrito em', 'Atualizado em'];
     const cel = (v) => `"${String(seguroPlanilha(v ?? '')).replace(/"/g, '""')}"`;
     const corpo = todos().map((c) => [
       c.codigo, c.nome, c.nome_credencial || c.nome, c.email, c.organizacao, c.perfil,
-      c.acompanhantes, c.restricoes, c.acessibilidade, c.status, c.criado_em, c.atualizado_em
+      c.restricoes, c.acessibilidade, c.status, c.criado_em, c.atualizado_em
     ].map(cel).join(';'));
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', 'attachment; filename="kickoff-convidados.csv"');

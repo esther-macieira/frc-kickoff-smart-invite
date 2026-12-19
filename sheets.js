@@ -3,8 +3,9 @@ const fs = require('fs');
 let JWT = null;
 try { ({ JWT } = require('google-auth-library')); } catch { /* biblioteca não instalada */ }
 
-const SHEET_ID = process.env.GOOGLE_SHEET_ID || '';
-const ABA = process.env.GOOGLE_SHEET_TAB || 'Convidados';
+const SHEET_ID = (process.env.GOOGLE_SHEET_ID || '').trim();
+const ABA = (process.env.GOOGLE_SHEET_TAB || 'Convidados').trim();
+const INTERVALO_MS = 2 * 60 * 1000; // sincronização completa a cada 2 min (rede de segurança)
 
 function lerCredenciais() {
   try {
@@ -24,18 +25,31 @@ function lerCredenciais() {
   return null;
 }
 
-const cred = SHEET_ID ? lerCredenciais() : null;
-const ativa = Boolean(JWT && SHEET_ID && cred);
+const cred = lerCredenciais();
 
-if (SHEET_ID && !JWT) console.warn('[planilha] Rode "npm install google-auth-library" para ligar a planilha.');
-if (ativa) console.log(`[planilha] Google Sheets ligado (aba "${ABA}").`);
-else console.log('[planilha] Google Sheets desligado (opcional). O painel /admin funciona normalmente.');
+// A planilha é OBRIGATÓRIA: o servidor não liga se algo abaixo estiver faltando.
+function problemas() {
+  const p = [];
+  if (!SHEET_ID) {
+    p.push('GOOGLE_SHEET_ID: falta o ID da planilha (é o trecho do endereço entre /d/ e /edit).');
+  }
+  if (!cred || !cred.email || !cred.key) {
+    p.push('Credenciais do Google: defina GOOGLE_CREDENTIALS_FILE (caminho do arquivo .json da conta de serviço) ' +
+      'ou GOOGLE_SERVICE_ACCOUNT_EMAIL + GOOGLE_PRIVATE_KEY.');
+  }
+  if (!JWT) {
+    p.push('Biblioteca do Google não instalada: rode "npm install google-auth-library".');
+  }
+  return p;
+}
+
+const ativa = problemas().length === 0;
 
 const estado = { ultimaSync: null, erro: null };
 const CABECALHO = [
   'Código', 'Nome', 'Nome no crachá', 'E-mail', 'Empresa/Instituição', 'Categoria',
-  'Acompanhantes', 'Restrições alimentares', 'Acessibilidade', 'Status', 'Inscrito em', 'Atualizado em'
-];
+  'Restrições alimentares', 'Acessibilidade', 'Status', 'Inscrito em', 'Atualizado em'
+]; // colunas A a K
 const COL_EMAIL = 'D'; // chave de busca: o e-mail é único
 
 const dataBR = (iso) =>
@@ -43,15 +57,31 @@ const dataBR = (iso) =>
 
 const linha = (c) => [
   c.codigo, c.nome, c.nome_credencial || c.nome, c.email, c.organizacao, c.perfil,
-  c.acompanhantes, c.restricoes, c.acessibilidade, c.status, dataBR(c.criado_em), dataBR(c.atualizado_em)
+  c.restricoes, c.acessibilidade, c.status, dataBR(c.criado_em), dataBR(c.atualizado_em)
 ];
 
 let cliente = null;
 async function token() {
-  if (!cliente) {
-    cliente = new JWT({ email: cred.email, key: cred.key, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
+  try {
+    if (!cliente) {
+      cliente = new JWT({ email: cred.email, key: cred.key, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
+    }
+    return (await cliente.getAccessToken()).token;
+  } catch (err) {
+    throw new Error(`Não consegui entrar no Google com as credenciais. Confira o arquivo .json. (${String(err.message).slice(0, 150)})`);
   }
-  return (await cliente.getAccessToken()).token;
+}
+
+function explicar(status, corpo) {
+  if (status === 403) {
+    return `O Google recusou o acesso (403). Compartilhe a planilha, como Editor, com o e-mail ${cred.email} ` +
+      'e confirme que a "Google Sheets API" está ativada no projeto do Google Cloud.';
+  }
+  if (status === 404) return 'Planilha não encontrada (404). Confira o GOOGLE_SHEET_ID.';
+  if (status === 400 && /Unable to parse range/i.test(corpo)) {
+    return `A planilha não tem uma aba chamada "${ABA}". Crie uma aba com esse nome exato (ou ajuste GOOGLE_SHEET_TAB).`;
+  }
+  return `Google Sheets respondeu ${status}: ${corpo.slice(0, 200)}`;
 }
 
 async function api(metodo, url, corpo) {
@@ -60,7 +90,7 @@ async function api(metodo, url, corpo) {
     headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' },
     body: corpo ? JSON.stringify(corpo) : undefined
   });
-  if (!r.ok) throw new Error(`Google Sheets respondeu ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  if (!r.ok) throw new Error(explicar(r.status, await r.text()));
   return r.json();
 }
 
@@ -68,25 +98,24 @@ async function sincronizar(db) {
   const raiz = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}`;
   const enc = (s) => encodeURIComponent(s);
 
+  // 1) o cabeçalho é sempre reescrito, para ficar igual ao do sistema
+  await api('PUT', `${raiz}/values/${enc(`'${ABA}'!A1:K1`)}?valueInputOption=RAW`, {
+    majorDimension: 'ROWS', values: [CABECALHO]
+  });
+
+  // 2) descobre em que linha cada e-mail já está
   const lido = await api('GET', `${raiz}/values/${enc(`'${ABA}'!${COL_EMAIL}:${COL_EMAIL}`)}`);
   const col = (lido.values || []).map((r) => String(r[0] || '').trim().toLowerCase());
-
-  if (col[0] !== 'e-mail') {
-    await api('PUT', `${raiz}/values/${enc(`'${ABA}'!A1:L1`)}?valueInputOption=RAW`, {
-      majorDimension: 'ROWS', values: [CABECALHO]
-    });
-    if (col.length === 0) col.push('e-mail');
-  }
-
   const linhaDoEmail = new Map();
   col.forEach((email, i) => { if (i > 0 && email) linhaDoEmail.set(email, i + 1); });
 
+  // 3) atualiza quem já está na planilha e acrescenta quem é novo
   const convidados = db.prepare('SELECT * FROM convidados ORDER BY criado_em ASC').all();
   const atualizar = [];
   const novos = [];
   for (const c of convidados) {
     const n = linhaDoEmail.get(c.email.toLowerCase());
-    if (n) atualizar.push({ range: `'${ABA}'!A${n}:L${n}`, values: [linha(c)] });
+    if (n) atualizar.push({ range: `'${ABA}'!A${n}:K${n}`, values: [linha(c)] });
     else novos.push(linha(c));
   }
 
@@ -118,10 +147,18 @@ async function executar(db) {
   }
 }
 
+// Chamado a cada inscrição ou cancelamento: sincroniza em ~1,5 s (agrupa vários de uma vez).
 function agendar(db) {
   if (!ativa) return;
   clearTimeout(timer);
   timer = setTimeout(() => executar(db), 1500);
+}
+
+// Chamado uma vez quando o servidor liga: sincroniza já e repete de tempos em tempos.
+function iniciar(db) {
+  if (!ativa) return;
+  executar(db);
+  setInterval(() => executar(db), INTERVALO_MS).unref();
 }
 
 async function sincronizarAgora(db) {
@@ -140,4 +177,4 @@ function status() {
   };
 }
 
-module.exports = { agendarSincronizacao: agendar, sincronizarAgora, status };
+module.exports = { agendarSincronizacao: agendar, iniciar, sincronizarAgora, status, problemas };

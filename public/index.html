@@ -6,6 +6,19 @@
   <title>Kick-off Biocore — Equipe Hydra FRC 9163</title>
   <meta name="description" content="Convite para o lançamento da temporada Biocore da Equipe Hydra FRC 9163. 9 de janeiro de 2027, Escola SESI Djalma Pessoa, Salvador." />
   <meta name="theme-color" content="#0c0a0b" />
+
+  <!-- Prévia do link (WhatsApp, LinkedIn, Instagram...). O servidor troca %SITE_URL% pelo endereço do site. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="Equipe Hydra FRC 9163" />
+  <meta property="og:title" content="Kick-off Biocore · Equipe Hydra FRC 9163" />
+  <meta property="og:description" content="Você está convidado! 9 de janeiro de 2027, a partir das 13h, na Escola SESI Djalma Pessoa, em Salvador. Confirme sua presença." />
+  <meta property="og:url" content="%SITE_URL%/" />
+  <meta property="og:image" content="%SITE_URL%/og-image.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Logo da Equipe Hydra FRC 9163 e o título Kick-off Biocore" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -158,6 +171,8 @@
         </div>
 
         <form id="rsvp-form">
+          <!-- Campo armadilha contra robôs: pessoas não veem nem preenchem. NÃO apague. -->
+          <input type="text" name="nm_ctl_7" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
           <input type="text" name="nome" placeholder="Seu nome completo" autocomplete="name" minlength="2" maxlength="100" required />
           <input type="email" name="email" placeholder="E-mail" autocomplete="email" maxlength="254" required />
           <input type="text" name="organizacao" placeholder="Empresa / Instituição" autocomplete="organization" maxlength="120" required />
@@ -174,11 +189,6 @@
           <label class="field">
             <span>Nome na pulseira de identificação (opcional)</span>
             <input type="text" name="nomeCredencial" placeholder="Como prefere ser chamado(a)" maxlength="60" />
-          </label>
-
-          <label class="field">
-            <span>Acompanhantes</span>
-            <input type="number" name="acompanhantes" min="0" max="10" value="0" inputmode="numeric" />
           </label>
 
           <label class="field">
@@ -255,11 +265,6 @@
         <details>
           <summary>Que horas devo chegar e onde estaciono?</summary>
           <p>A recepção e o credenciamento começam às 13h na portaria da Escola SESI Djalma Pessoa (Av. Orlando Gomes, 1737). O estacionamento é o do próprio SESI — atenção para não confundir com o do SENAI. O lançamento oficial acontece às 14h e o encerramento às 17h30.</p>
-        </details>
-
-        <details>
-          <summary>Posso levar acompanhante ou colega da empresa?</summary>
-          <p>Sim. Basta informar a quantidade de acompanhantes no formulário de confirmação para organizarmos o credenciamento e o coffee break.</p>
         </details>
 
         <details>
